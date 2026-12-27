@@ -93,6 +93,30 @@ describe('Dinners', () => {
     });
   });
 
+  it('GET /api/dinners?maxPrepTime - should only return quick enough dinners', async () => {
+    const res = await server
+      .get('/api/dinners?maxPrepTime=30')
+      .set('Authorization', 'Bearer mockToken');
+
+    expect(res.status).toBe(200);
+    expect(res.body.dinners.map((d: any) => d.title)).toEqual(['Dinner 1']);
+  });
+
+  it('GET /api/dinners/random?exclude - should skip dinners already seen', async () => {
+    const [first, second] = await prisma.dinner.findMany({ orderBy: { id: 'asc' } });
+
+    const res = await server
+      .get(`/api/dinners/random?exclude=${first.id}`)
+      .set('Authorization', 'Bearer mockToken');
+    expect(res.body.dinner.id).toBe(second.id);
+
+    const allSeen = await server
+      .get(`/api/dinners/random?exclude=${first.id},${second.id}`)
+      .set('Authorization', 'Bearer mockToken');
+    expect(allSeen.status).toBe(200);
+    expect(allSeen.body).toHaveProperty('dinner');
+  });
+
   it('GET /api/dinners/:id - should return dinner details', async () => {
     const dinner = await prisma.dinner.findFirst();
     const res = await server

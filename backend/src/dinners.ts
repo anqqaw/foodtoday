@@ -30,27 +30,18 @@ export const getById = async (ctx: Context) => {
 };
 
 export const searchDinners = async (ctx: Context) => {
-  const { query } = ctx.request.query;
+  const { query, maxPrepTime } = ctx.request.query;
+  const title = typeof query === "string" ? query.trim() : "";
+  const maxMinutes = Number(maxPrepTime);
 
   try {
-    let dinners;
-
-    if (!query || typeof query !== "string" || query.trim() === "") {
-      dinners = await prisma.dinner.findMany({
-        orderBy: { title: "asc" },
-      });
-    } else {
-      dinners = await prisma.dinner.findMany({
-        where: {
-          title: {
-            contains: query.trim(),
-            mode: "insensitive",
-          },
-        },
-        orderBy: { title: "asc" },
-        take: 10,
-      });
-    }
+    const dinners = await prisma.dinner.findMany({
+      where: {
+        ...(title && { title: { contains: title, mode: "insensitive" as const } }),
+        ...(maxMinutes > 0 && { preparationTime: { lte: maxMinutes } }),
+      },
+      orderBy: { title: "asc" },
+    });
 
     ctx.body = { dinners };
   } catch (error) {
@@ -60,9 +51,22 @@ export const searchDinners = async (ctx: Context) => {
   }
 };
 
+// `exclude` is a comma separated list of dinner ids the user has just seen.
+const parseExcludedIds = (exclude: unknown): number[] =>
+  typeof exclude === "string"
+    ? exclude.split(",").filter(Boolean).map(Number).filter(Number.isInteger)
+    : [];
+
 export const getRandom = async (ctx: Context) => {
   try {
-    const count = await prisma.dinner.count();
+    let where = { id: { notIn: parseExcludedIds(ctx.request.query.exclude) } };
+    let count = await prisma.dinner.count({ where });
+
+    if (count === 0) {
+      // Everything has been seen: start over with the full selection
+      where = { id: { notIn: [] } };
+      count = await prisma.dinner.count();
+    }
 
     if (count === 0) {
       ctx.status = 404;
@@ -72,6 +76,8 @@ export const getRandom = async (ctx: Context) => {
 
     const randomIndex = Math.floor(Math.random() * count);
     const randomDinner = await prisma.dinner.findMany({
+      where,
+      orderBy: { id: "asc" },
       skip: randomIndex,
       take: 1,
     });
@@ -87,6 +93,12 @@ export const getRandom = async (ctx: Context) => {
     ctx.status = 500;
     ctx.body = { error: "Internal server error" };
   }
+};
+
+// Scales a quantity and formats it the Finnish way, e.g. 1.5 -> "1,5"
+const formatQty = (qty: unknown, scale: number): string => {
+  if (typeof qty !== "number") return qty ? String(qty) : "";
+  return String(Math.round(qty * scale * 100) / 100).replace(".", ",");
 };
 
 export const addToShoppingList = async (ctx: Context) => {
@@ -123,6 +135,10 @@ export const addToShoppingList = async (ctx: Context) => {
       return;
     }
 
+    const serves = Number(ctx.request.query.serves);
+    const scale = serves > 0 && dinner.serves > 0 ? serves / dinner.serves : 1;
+    let added = 0;
+
     for (const item of dinner.shoppingList as any[]) {
       if (!item || typeof item !== 'object' || !item.name) {
         continue;
@@ -130,7 +146,7 @@ export const addToShoppingList = async (ctx: Context) => {
 
       const title =
         item.qty && item.unit
-          ? `${item.qty} ${item.unit} ${item.name}`
+          ? `${formatQty(item.qty, scale)} ${item.unit} ${item.name}`
           : item.name;
 
       await prisma.shoppingListItem.create({
@@ -140,6 +156,7 @@ export const addToShoppingList = async (ctx: Context) => {
           userId: user.id,
         },
       });
+      added += 1;
     }
 
     const shoppingList = await prisma.shoppingListItem.findMany({
@@ -150,6 +167,7 @@ export const addToShoppingList = async (ctx: Context) => {
     ctx.status = 200;
     ctx.body = {
       message: 'Dinner added to shopping list',
+      added,
       shoppingList,
     };
   } catch (error) {
