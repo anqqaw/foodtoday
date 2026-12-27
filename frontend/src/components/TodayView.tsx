@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
-import { ArrowDown } from "lucide-react";
 import { fetchRandomDinner, Dinner } from "../helpers/api";
 import { formatMinutes } from "../helpers/format";
 import DinnerImage from "./DinnerImage";
@@ -106,21 +105,13 @@ const TodayView: React.FC = () => {
                   </div>
                 ))}
               </dl>
-              <div className="mt-5 flex justify-center gap-3">
+              <div className="mt-5 flex justify-center">
                 <Link
                   to={`/dinner/${dinner.id}`}
                   className="flex h-12 max-w-sm flex-1 items-center justify-center rounded-xl bg-brand font-semibold text-brand-ink transition-colors hover:bg-brand-hover"
                 >
                   Tehdään tämä
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => scrollBy(1)}
-                  aria-label="Seuraava ehdotus"
-                  className="flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-surface transition-colors hover:border-accent"
-                >
-                  <ArrowDown className="h-5 w-5" aria-hidden />
-                </button>
               </div>
             </div>
           </div>
