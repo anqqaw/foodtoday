@@ -89,9 +89,9 @@ const TodayView: React.FC = () => {
           <DinnerImage dinner={dinner} className="absolute inset-0 h-full w-full" />
           <FavoriteButton dinnerId={dinner.id} className="absolute top-4 right-4" />
 
-          <div className="absolute inset-x-0 bottom-0 bg-page/90 px-6 pt-6 pb-5">
+          <div className="absolute inset-x-0 bottom-0 bg-page/55 px-6 backdrop-brightness-150 dark:backdrop-brightness-50 pt-6 pb-5">
             <div className="mx-auto max-w-3xl text-center">
-              <h2 className="text-3xl leading-tight font-bold tracking-tight break-words hyphens-auto text-accent md:text-5xl">
+              <h2 className="text-3xl leading-tight font-bold tracking-tight break-words hyphens-auto md:text-5xl">
                 {dinner.title}
               </h2>
               <dl className="mt-3 flex flex-wrap justify-center gap-x-6 gap-y-1">
