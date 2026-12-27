@@ -56,16 +56,6 @@ export interface ShoppingListResponse {
   shoppingList: ShoppingListItem[];
 }
 
-// Email login goes past the shared client: a 401 there means a wrong password, not a stale token.
-export const authenticate = async (
-  path: 'login' | 'register',
-  email: string,
-  password: string
-): Promise<string> => {
-  const response = await axios.post<{ token: string }>(`${ENDPOINT}/api/${path}`, { email, password });
-  return response.data.token;
-};
-
 export const fetchDinnerDetails = async (id: string): Promise<Dinner> =>
   (await client.get<Dinner>(`/dinners/${id}`)).data;
 

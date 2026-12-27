@@ -5,6 +5,7 @@ test('frontpage should show correct data', async ({ page }) => {
   const homePage = new HomePage(page);
   await homePage.navigate();
 
-  await expect(page.getByRole('heading', { name: /tervetuloa|luo tili/i })).toBeVisible();
-  await expect(page.locator('button[type="submit"]')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kirjaudu sisään' })).toBeVisible();
+  // Google is the only way to log in: the email login routes are not mounted in the backend
+  await expect(page.locator('input')).toHaveCount(0);
 });
