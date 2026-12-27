@@ -136,18 +136,25 @@ const ShoppingList: React.FC = () => {
             </div>
           )}
 
+          {items.length > 0 && (
+            <p className="mb-3 flex justify-between gap-4 text-sm text-muted">
+              <span>← Vasemmalle: otettu</span>
+              <span>Oikealle: poista →</span>
+            </p>
+          )}
+
           {renderItems(remaining)}
 
           {completed.length > 0 && (
             <section className={remaining.length > 0 ? "mt-8" : ""}>
               <div className="mb-2 flex items-center justify-between">
-                <h2 className="font-semibold">Kerätty ({completed.length})</h2>
+                <h2 className="font-semibold">Otettu ({completed.length})</h2>
                 <button
                   type="button"
                   onClick={handleClearCompleted}
                   className="h-11 text-sm font-semibold text-accent underline-offset-4 hover:underline"
                 >
-                  Poista kerätyt
+                  Poista otetut
                 </button>
               </div>
               {renderItems(completed)}
