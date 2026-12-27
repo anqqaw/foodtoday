@@ -7,7 +7,7 @@ export const getShoppingList = async (ctx: Context) => {
   try {
     const userShoppingList = await prisma.user.findUnique({
       where: { id: user.id },
-      include: { shoppingListItems: true },
+      include: { shoppingListItems: { orderBy: { id: 'asc' } } },
     })
 
     ctx.status = 200;
@@ -22,14 +22,20 @@ export const getShoppingList = async (ctx: Context) => {
 
 export const clearShoppingList = async (ctx: Context) => {
   const { user } = ctx.state;
+  const onlyCompleted = ctx.request.query.completed === "true";
 
   try {
     await prisma.shoppingListItem.deleteMany({
+      where: { userId: user.id, ...(onlyCompleted && { completed: true }) },
+    });
+
+    const shoppingList = await prisma.shoppingListItem.findMany({
       where: { userId: user.id },
+      orderBy: { id: "asc" },
     });
 
     ctx.status = 200;
-    ctx.body = { message: "Shopping list cleared", shoppingList: [] };
+    ctx.body = { message: "Shopping list cleared", shoppingList };
   } catch (error) {
     console.log("Error clearing shopping list:", error);
     ctx.status = 500;
@@ -69,6 +75,7 @@ export const deleteFromShoppingList = async (ctx: Context) => {
 
     const updatedShoppingList = await prisma.shoppingListItem.findMany({
       where: { userId: user.id },
+      orderBy: { id: "asc" },
     });
 
     ctx.status = 200;

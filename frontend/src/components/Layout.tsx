@@ -1,16 +1,18 @@
 import React from 'react';
 import { Outlet } from 'react-router-dom';
-import BottomNavBar from './BottomNavBar';
+import NavBar from './NavBar';
+import { ToastProvider } from '../context/ToastContext';
+import { FavoritesProvider } from '../context/FavoritesContext';
 
-const Layout: React.FC = () => {
-  return (
-    <div className="flex flex-col min-h-screen bg-amber-50 dark:bg-black transition-colors">
-      <div className="flex-1 overflow-auto pb-20">
+const Layout: React.FC = () => (
+  <ToastProvider>
+    <FavoritesProvider>
+      <main className="min-h-dvh pb-[var(--nav-height)] md:pl-24">
         <Outlet />
-      </div>
-      <BottomNavBar />
-    </div>
-  );
-}
+      </main>
+      <NavBar />
+    </FavoritesProvider>
+  </ToastProvider>
+);
 
 export default Layout;

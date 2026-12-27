@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { fetchSettings, updateSettings } from '../helpers/api';
+import { getToken } from '../helpers/auth';
 
 type Theme = 'light' | 'dark';
 
@@ -19,8 +20,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Load theme from backend on mount (only when authenticated)
   useEffect(() => {
-    const token = localStorage.getItem('googleAuthToken');
-    if (!token) return;
+    if (!getToken()) return;
 
     fetchSettings()
       .then((settings) => {

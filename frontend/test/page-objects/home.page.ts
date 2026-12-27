@@ -18,7 +18,7 @@ export class HomePage {
     const localStorageData = JSON.parse(authJson);
 
     await this.page.evaluate((data) => {
-      for (let key in data) {
+      for (const key in data) {
         localStorage.setItem(key, data[key]);
       }
     }, localStorageData);

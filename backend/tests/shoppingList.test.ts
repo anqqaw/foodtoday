@@ -211,6 +211,19 @@ describe('GET /api/users/clearshoppinglist', () => {
     });
     expect(remaining).toHaveLength(0);
   });
+
+  it('clears only completed items when asked to', async () => {
+    await prisma.shoppingListItem.create({
+      data: { title: 'Done', completed: true, userId: user.id },
+    });
+
+    const res = await server
+      .get(`/api/users/clearshoppinglist?completed=true`)
+      .set('Authorization', 'Bearer mockToken');
+
+    expect(res.status).toBe(200);
+    expect(res.body.shoppingList.map((i: any) => i.title)).toEqual(['Test Item']);
+  });
 });
 
 describe('GET /api/users/shoppinglist', () => {
@@ -288,6 +301,10 @@ describe('GET /api/users/shoppinglist', () => {
       });
     });
 
+    afterEach(async () => {
+      await prisma.dinner.deleteMany();
+    });
+
     it('should add the ingredients to the users shopping list', async () => {
       const res = await server
         .get(`/api/dinners/${tempDinner!.id}/addtoshoppinglist`)
@@ -303,6 +320,27 @@ describe('GET /api/users/shoppinglist', () => {
 
       const titles = res.body.shoppingList.map((i: any) => i.title);
       expect(titles.length).toBeGreaterThan(0);
+    });
+
+    it('scales quantities to the requested servings', async () => {
+      const dinner = await prisma.dinner.create({
+        data: {
+          title: 'Scaled Dinner',
+          difficulty: 1,
+          preparationTime: 10,
+          totalTime: 10,
+          serves: 4,
+          shoppingList: [{ name: 'kermaa', qty: 1, unit: 'dl' }, { name: 'suolaa' }],
+        },
+      });
+
+      const res = await server
+        .get(`/api/dinners/${dinner.id}/addtoshoppinglist?serves=6`)
+        .set('Authorization', 'Bearer mockToken');
+
+      expect(res.body.added).toBe(2);
+      const titles = res.body.shoppingList.map((i: any) => i.title);
+      expect(titles).toEqual(expect.arrayContaining(['1,5 dl kermaa', 'suolaa']));
     });
 
     it('returns 404 if the dinner does not exist', async () => {

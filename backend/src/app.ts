@@ -7,6 +7,7 @@ import Router from 'koa-router';
 import * as dinners from './dinners';
 import * as users from './shoppingList';
 import * as settings from './settings';
+import * as bookmarks from './bookmarks';
 
 import * as health from './health';
 
@@ -42,6 +43,10 @@ export function createApp() {
   privateRouter.get('/users/createShoppingListItem', users.createShoppingListItem);
   privateRouter.delete('/users/shoppinglist/:id', users.deleteFromShoppingList);
   privateRouter.get('/users/shoppinglist/:id/toggle', users.toggleItemCompleted);
+
+  privateRouter.get('/users/bookmarks', bookmarks.getBookmarks);
+  privateRouter.put('/users/bookmarks/:dinnerId', bookmarks.addBookmark);
+  privateRouter.delete('/users/bookmarks/:dinnerId', bookmarks.removeBookmark);
 
   privateRouter.get('/users/settings', settings.getSettings);
   privateRouter.put('/users/settings', settings.updateSettings);
