@@ -87,7 +87,7 @@ test('recipes can be searched, filtered and saved as favourites', async ({ page 
   await page.getByRole('button', { name: 'Valmistelu enintään 15 min' }).click();
 
   await page.getByRole('searchbox').fill('karjalan');
-  await expect(recipes).toHaveText(/Karjalanpaisti/);
+  await expect(recipes).toHaveText([/Karjalanpaisti/]);
   await recipes.getByRole('button', { name: 'Suosikki' }).click();
   await page.getByRole('searchbox').fill('');
   await page.getByRole('button', { name: 'Suosikit' }).click();
