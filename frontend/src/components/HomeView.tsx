@@ -27,7 +27,7 @@ const HomeView: React.FC = () => {
             onLoad={() => setImageLoaded(true)}
             className="h-full w-full scale-110 object-cover"
           />
-          <div className="absolute inset-0 bg-linear-to-b from-black/60 via-black/15 to-black/75" />
+          <div className="absolute inset-0 bg-linear-to-b from-black/70 via-black/45 to-black/80" />
         </div>
       )}
 
