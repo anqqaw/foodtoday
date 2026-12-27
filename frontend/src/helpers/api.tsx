@@ -1,13 +1,23 @@
 import axios from "axios";
+import { clearToken, getToken } from "./auth";
 
 const ENDPOINT = import.meta.env.VITE_ENDPOINT || 'http://localhost:9000';
 
+const client = axios.create({ baseURL: `${ENDPOINT}/api` });
+
+client.interceptors.request.use((config) => {
+  const token = getToken();
+  if (!token) throw new Error("No authentication token found");
+  config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
 // Clear stale token and redirect to login on any 401
-axios.interceptors.response.use(
+client.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('googleAuthToken');
+      clearToken();
       window.location.href = '/login';
     }
     return Promise.reject(error);
@@ -23,18 +33,13 @@ export interface IngredientDetail {
 export interface Dinner {
   id: number;
   title: string;
-  description: string;
-  serves: string;
+  description: string | null;
+  serves: number;
   preparationTime: number;
   totalTime: number;
-  images: string;
-  budgetLevel?: string;
-}
-
-export interface DinnerDetails extends Omit<Dinner, "images"> {
-  images: string[];
-  ingredients: IngredientDetail[];
-  steps: string[];
+  images: string[] | null;
+  ingredients: IngredientDetail[] | null;
+  steps: string[] | null;
 }
 
 export interface DinnerSearchFilters {
@@ -45,204 +50,69 @@ export interface ShoppingListItem {
   id: number;
   title: string;
   completed: boolean;
-  createdAt: string;
-  updatedAt: string;
-  userId: string;
 }
 
 export interface ShoppingListResponse {
   shoppingList: ShoppingListItem[];
 }
 
-export const fetchDinnerDetails = async (id: string): Promise<DinnerDetails> => {
-  const token = localStorage.getItem("googleAuthToken");
-  if (!token) {
-    throw new Error("No authentication token found");
-  }
-
-  try {
-    const response = await axios.get<DinnerDetails>(
-      `${ENDPOINT}/api/dinners/${id}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
-    return response.data;
-  } catch (error) {
-    console.error("Error fetching dinner details:", error);
-    throw error;
-  }
+// Email login goes past the shared client: a 401 there means a wrong password, not a stale token.
+export const authenticate = async (
+  path: 'login' | 'register',
+  email: string,
+  password: string
+): Promise<string> => {
+  const response = await axios.post<{ token: string }>(`${ENDPOINT}/api/${path}`, { email, password });
+  return response.data.token;
 };
 
-export const fetchRandomDinner = async (): Promise<Dinner> => {
-  const token = localStorage.getItem("googleAuthToken");
-  if (!token) {
-    throw new Error("No authentication token found");
-  }
+export const fetchDinnerDetails = async (id: string): Promise<Dinner> =>
+  (await client.get<Dinner>(`/dinners/${id}`)).data;
 
-  try {
-    const response = await axios.get<{ dinner: Dinner }>(`${ENDPOINT}/api/dinners/random`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-
-    return response.data.dinner;
-  } catch (error) {
-    console.error("Error fetching random dinner:", error);
-    throw error;
-  }
-};
+export const fetchRandomDinner = async (excludeIds: number[] = []): Promise<Dinner> =>
+  (await client.get<{ dinner: Dinner }>('/dinners/random', {
+    params: { exclude: excludeIds.join(',') || undefined },
+  })).data.dinner;
 
 export const searchDinners = async (
   query: string,
-  filters?: DinnerSearchFilters
-): Promise<Dinner[]> => {
-  try {
-    const token = localStorage.getItem("googleAuthToken");
-    const prepTime = filters?.maxPrepTime;
+  filters: DinnerSearchFilters = {}
+): Promise<Dinner[]> =>
+  (await client.get<{ dinners: Dinner[] }>('/dinners', { params: { query, ...filters } })).data.dinners;
 
-    const response = await axios.get<{ dinners: Dinner[] }>(
-      `${ENDPOINT}/api/dinners`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-        params: {
-          query,
-          maxPrepTime: prepTime,
-          prepTime,
-        }
-      }
-    );
-    return response.data.dinners;
-  } catch (error) {
-    console.error("Error fetching search results:", error);
-    return [];
-  }
-};
+export const addToShoppingList = async (id: number, serves: number): Promise<{ added: number }> =>
+  (await client.get<{ added: number }>(`/dinners/${id}/addtoshoppinglist`, { params: { serves } })).data;
 
-export const fetchShoppingList = async (): Promise<ShoppingListResponse> => {
-  const token = localStorage.getItem("googleAuthToken");
-  if (!token) {
-    throw new Error("No authentication token found");
-  }
+export const fetchShoppingList = async (): Promise<ShoppingListResponse> =>
+  (await client.get<ShoppingListResponse>('/users/shoppinglist')).data;
 
-  try {
-    const response = await axios.get<ShoppingListResponse>(`${ENDPOINT}/api/users/shoppinglist`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+export const clearShoppingList = async (onlyCompleted = false): Promise<ShoppingListResponse> =>
+  (await client.get<ShoppingListResponse>('/users/clearshoppinglist', {
+    params: { completed: onlyCompleted || undefined },
+  })).data;
 
-    return response.data;
-  } catch (error) {
-    console.error("Error fetching shopping list:", error);
-    throw error;
-  }
-};
+export const deleteFromShoppingList = async (id: number): Promise<ShoppingListResponse> =>
+  (await client.delete<ShoppingListResponse>(`/users/shoppinglist/${id}`)).data;
 
-export const addToShoppingList = async (id: string) => {
-  const token = localStorage.getItem("googleAuthToken");
-  if (!token) {
-    throw new Error("No authentication token found");
-  }
+export const toggleItemCompleted = async (id: number): Promise<ShoppingListResponse> =>
+  (await client.get<ShoppingListResponse>(`/users/shoppinglist/${id}/toggle`)).data;
 
-  try {
-    const response = await axios.get(`${ENDPOINT}/api/dinners/${id}/addtoshoppinglist`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+export const createShoppingListItem = async (title: string): Promise<ShoppingListItem> =>
+  (await client.get<ShoppingListItem>('/users/createShoppingListItem', { params: { title } })).data;
 
-    return response.data;
-  } catch (error) {
-    console.log("Error adding to Shopping list:", error);
-    throw error;
-  }
-};
+export const fetchBookmarks = async (): Promise<number[]> =>
+  (await client.get<{ dinnerIds: number[] }>('/users/bookmarks')).data.dinnerIds;
 
-export const clearShoppingList = async () => {
-  const token = localStorage.getItem("googleAuthToken");
-  if (!token) {
-    throw new Error("No authentication token found");
-  }
+export const addBookmark = async (dinnerId: number): Promise<number[]> =>
+  (await client.put<{ dinnerIds: number[] }>(`/users/bookmarks/${dinnerId}`)).data.dinnerIds;
 
-  try {
-    const response = await axios.get(`${ENDPOINT}/api/users/clearshoppinglist`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+export const removeBookmark = async (dinnerId: number): Promise<number[]> =>
+  (await client.delete<{ dinnerIds: number[] }>(`/users/bookmarks/${dinnerId}`)).data.dinnerIds;
 
-    return response.data;
-  } catch (error) {
-    console.log("Error clearing Shopping list", error);
-    throw error;
-  }
-};
-
-export const deleteFromShoppingList = async (id: number) => {
-  const token = localStorage.getItem("googleAuthToken");
-  if (!token) {
-    throw new Error("No authentication token found");
-  }
-
-  try {
-    const response = await axios.delete(`${ENDPOINT}/api/users/shoppinglist/${id}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-
-    return response.data;
-  } catch (error) {
-    console.log("Error deleting item from shopping list:", error);
-    throw error;
-  }
-};
-
-export const toggleItemCompleted = async (id: number) => {
-  const token = localStorage.getItem("googleAuthToken");
-  if (!token) {
-    throw new Error("No authentication token found");
-  }
-
-  try {
-    const response = await axios.get(`${ENDPOINT}/api/users/shoppinglist/${id}/toggle`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-
-    return response.data;
-  } catch (error) {
-    console.log("Error toggling item completed:", error);
-    throw error;
-  }
-};
-
-export const createShoppingListItem = async (title: String) => {
-  const token = localStorage.getItem("googleAuthToken");
-  if (!token) throw new Error("No auth token");
-
-  const response = await axios.get(`${ENDPOINT}/api/users/createShoppingListItem`, {
-    headers: { Authorization: `Bearer ${token}` },
-    params: { title },
-  });
-
-  return response.data;
-};
-
-export const fetchSettings = async (): Promise<Record<string, unknown>> => {
-  const token = localStorage.getItem("googleAuthToken");
-  if (!token) throw new Error("No authentication token found");
-
-  const response = await axios.get<{ settings: Record<string, unknown> }>(
-    `${ENDPOINT}/api/users/settings`,
-    { headers: { Authorization: `Bearer ${token}` } }
-  );
-  return response.data.settings;
-};
+export const fetchSettings = async (): Promise<Record<string, unknown>> =>
+  (await client.get<{ settings: Record<string, unknown> }>('/users/settings')).data.settings;
 
 export const updateSettings = async (
   patch: Record<string, unknown>
-): Promise<Record<string, unknown>> => {
-  const token = localStorage.getItem("googleAuthToken");
-  if (!token) throw new Error("No authentication token found");
-
-  const response = await axios.put<{ settings: Record<string, unknown> }>(
-    `${ENDPOINT}/api/users/settings`,
-    patch,
-    { headers: { Authorization: `Bearer ${token}` } }
-  );
-  return response.data.settings;
-};
+): Promise<Record<string, unknown>> =>
+  (await client.put<{ settings: Record<string, unknown> }>('/users/settings', patch)).data.settings;

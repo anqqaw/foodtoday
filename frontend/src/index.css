@@ -1,21 +1,98 @@
 @import "tailwindcss";
+@import "@fontsource-variable/space-grotesk";
 @variant dark (&:where(.dark, .dark *));
 
-html {
-  transition: background-color 0.3s ease, color 0.3s ease;
+/* Every colour is a token that flips with the theme, so components need no dark: variants. */
+:root {
+  --page: #fffbeb;
+  --surface: #ffffff;
+  --ink: #26190a;
+  --muted: #705e45;
+  --line: #f0e0b6;
+  --accent: #a84b06;
+  --brand: #f5b32f;
+  --brand-hover: #e9a31a;
+  --brand-ink: #26190a;
+  --done: #047857;
+  --danger: #b42318;
+  color-scheme: light;
 }
 
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  @apply bg-amber-50 dark:bg-black transition-colors;
+.dark {
+  --page: #000000;
+  --surface: #151310;
+  --ink: #f7f1e3;
+  --muted: #aba18c;
+  --line: #2e2a22;
+  --accent: #e7c36e;
+  --brand: #e7c36e;
+  --brand-hover: #f0d083;
+  --brand-ink: #1a1306;
+  --done: #34d399;
+  --danger: #ff8a7a;
+  color-scheme: dark;
 }
 
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+@theme inline {
+  --font-sans: "Space Grotesk Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-ink: var(--brand-ink);
+  --color-done: var(--done);
+  --color-danger: var(--danger);
+}
+
+@theme {
+  --animate-from-below: from-below 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-from-above: from-above 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes from-below {
+    from { opacity: 0; transform: translateY(2.5rem); }
+  }
+  @keyframes from-above {
+    from { opacity: 0; transform: translateY(-2.5rem); }
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-page text-ink font-sans antialiased;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  h1, h2 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Height of the bottom navigation, which turns into a side rail from md up. */
+:root {
+  --nav-height: calc(4rem + env(safe-area-inset-bottom));
+}
+
+@media (width >= 48rem) {
+  :root {
+    --nav-height: 0px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

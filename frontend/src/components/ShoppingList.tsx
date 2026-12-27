@@ -1,178 +1,180 @@
-import React, { useEffect, useState } from "react";
-import { fetchShoppingList, clearShoppingList, deleteFromShoppingList, toggleItemCompleted, createShoppingListItem } from "../helpers/api";
+import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Plus } from "lucide-react";
+import {
+  clearShoppingList,
+  createShoppingListItem,
+  deleteFromShoppingList,
+  fetchShoppingList,
+  ShoppingListItem,
+  toggleItemCompleted,
+} from "../helpers/api";
+import { useToast } from "../context/ToastContext";
 import ShoppingListItemCard from "./ShoppingListItemCard";
-
-interface ShoppingListItem {
-  id: number;
-  title: string;
-  completed?: boolean;
-}
+import StatusMessage from "./StatusMessage";
 
 const ShoppingList: React.FC = () => {
-  const [shoppingList, setShoppingList] = useState<ShoppingListItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [showInput, setShowInput] = useState(false);
+  const [items, setItems] = useState<ShoppingListItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [newItemTitle, setNewItemTitle] = useState("");
+  const [isConfirmingClear, setIsConfirmingClear] = useState(false);
+  const showToast = useToast();
 
-  useEffect(() => {
-    const loadShoppingList = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const response = await fetchShoppingList();
-
-        if (response && Array.isArray(response.shoppingList)) {
-          const items = response.shoppingList.map((item: any) => ({
-            id: item.id,
-            title: item.title,
-            completed: item.completed ?? false,
-          }));
-
-          setShoppingList(items);
-        } else {
-          setError("Unexpected shopping list format");
-        }
-      } catch (error) {
-        console.error("Error loading shopping list:", error);
-        setError("Failed to load shopping list.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadShoppingList();
+  const loadItems = useCallback(async () => {
+    try {
+      setItems((await fetchShoppingList()).shoppingList);
+      setFailed(false);
+    } catch (error) {
+      console.error("Error loading shopping list:", error);
+      setFailed(true);
+    }
   }, []);
 
-  const handleClearList = async () => {
+  useEffect(() => {
+    loadItems();
+  }, [loadItems]);
+
+  // Show the change right away; if saving it fails, go back to what the server has
+  const saveChange = async (
+    change: (items: ShoppingListItem[]) => ShoppingListItem[],
+    save: () => Promise<unknown>
+  ) => {
+    setItems((prev) => prev && change(prev));
     try {
-      await clearShoppingList();
-      setShoppingList([]);
+      await save();
     } catch (error) {
-      console.error("Error clearing shopping list:", error);
-      setError("Failed to clear shopping list.");
+      console.error("Error saving shopping list:", error);
+      showToast({ message: "Muutos ei tallentunut. Yritä uudelleen." });
+      loadItems();
     }
   };
 
-  const handleRemoveItem = async (id: number) => {
-    try {
-      const response = await deleteFromShoppingList(id);
-      const updatedList = response.shoppingList as { id: number; title: string; completed: boolean }[];
-      setShoppingList(updatedList);
-    } catch (error) {
-      console.error("Error deleting item from shopping list:", error);
-      setError("Failed to delete item.");
-    }
+  const handleToggle = (id: number) =>
+    saveChange(
+      (prev) => prev.map((item) => (item.id === id ? { ...item, completed: !item.completed } : item)),
+      () => toggleItemCompleted(id)
+    );
+
+  const handleDelete = (id: number) =>
+    saveChange((prev) => prev.filter((item) => item.id !== id), () => deleteFromShoppingList(id));
+
+  const handleClearCompleted = () =>
+    saveChange((prev) => prev.filter((item) => !item.completed), () => clearShoppingList(true));
+
+  const handleClearAll = () => {
+    setIsConfirmingClear(false);
+    saveChange(() => [], () => clearShoppingList());
   };
 
-  const handleToggleItem = async (id: number) => {
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newItemTitle.trim();
+    if (!title) return;
+
+    setNewItemTitle("");
     try {
-      const response = await toggleItemCompleted(id);
-      setShoppingList(response.shoppingList);
-    } catch (error) {
-      console.error("Error toggling item in shopping list:", error);
-      setError("Failed to toggle item.");
-    }
-  };
-
-  const handleAddItem = async () => {
-    if (!newItemTitle.trim()) return;
-
-    try {
-      await createShoppingListItem(newItemTitle.trim());
-      setNewItemTitle("");
-      setShowInput(false);
-
-      const response = await fetchShoppingList();
-      setShoppingList(response.shoppingList);
+      const item = await createShoppingListItem(title);
+      setItems((prev) => [...(prev ?? []), item]);
     } catch (error) {
       console.error("Error adding new item:", error);
-      setError("Failed to add new item.");
+      setNewItemTitle(title);
+      showToast({ message: "Lisäys ei onnistunut. Yritä uudelleen." });
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-amber-50 dark:bg-black transition-colors">
-        <p className="text-lg animate-pulse text-amber-500 dark:text-[#E7C36E]">Loading...</p>
-      </div>
-    );
-  }
+  const remaining = items?.filter((item) => !item.completed) ?? [];
+  const completed = items?.filter((item) => item.completed) ?? [];
+
+  const renderItems = (list: ShoppingListItem[]) => (
+    <ul className="space-y-2">
+      {list.map((item) => (
+        <ShoppingListItemCard key={item.id} item={item} onDelete={handleDelete} onToggle={handleToggle} />
+      ))}
+    </ul>
+  );
 
   return (
-    <div className="min-h-screen bg-amber-50 dark:bg-black font-['Space_Grotesk'] transition-colors">
-      {/* Header */}
-      <div className="px-6 pt-10 pb-4 flex items-end justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-amber-500 dark:text-[#E7C36E] mb-1">Your list</p>
-          <h1 className="text-3xl font-black text-gray-900 dark:text-white">Shopping</h1>
-        </div>
-        <button
-          onClick={() => setShowInput(true)}
-          className="w-10 h-10 rounded-full bg-amber-500 dark:bg-[#E7C36E] text-white dark:text-black flex items-center justify-center text-xl font-bold shadow-md hover:scale-105 active:scale-95 transition-all"
-          aria-label="Add item"
-        >
-          +
-        </button>
-      </div>
+    <div className="mx-auto max-w-2xl px-5 pt-8 pb-10 md:px-8">
+      <h1 className="text-3xl font-bold tracking-tight">Ostoslista</h1>
 
-      <div className="px-4 pb-24">
-        {error && (
-          <p className="text-red-500 text-center mb-4">{error}</p>
-        )}
-
-        {showInput && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleAddItem();
-            }}
-            className="mb-4 flex items-center gap-2"
-          >
+      {failed ? (
+        <StatusMessage title="Ostoslistaa ei saatu haettua" action={{ label: "Yritä uudelleen", onClick: loadItems }}>
+          Tarkista verkkoyhteys ja kokeile uudelleen.
+        </StatusMessage>
+      ) : !items ? (
+        <div className="mt-6 h-40 animate-pulse rounded-xl bg-line" role="status" aria-label="Haetaan ostoslistaa" />
+      ) : (
+        <>
+          <form onSubmit={handleAdd} className="mt-5 mb-6 flex gap-2">
             <input
               value={newItemTitle}
               onChange={(e) => setNewItemTitle(e.target.value)}
-              placeholder="Add item..."
-              className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white border border-amber-300 dark:border-gray-700 px-4 py-3 rounded-xl w-full focus:outline-none focus:ring-2 focus:ring-amber-400 transition-all"
-              autoFocus
+              placeholder="Lisää tuote, esim. maitoa"
+              aria-label="Uusi tuote"
+              enterKeyHint="done"
+              className="h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-4 placeholder:text-muted"
             />
-          </form>
-        )}
-
-        {shoppingList.length === 0 ? (
-          <div className="flex flex-col items-center justify-center pt-20 text-center">
-            <p className="text-4xl mb-3">🛒</p>
-            <p className="text-gray-400 dark:text-gray-500 font-medium">Your shopping list is empty.</p>
-            <p className="text-gray-300 dark:text-gray-600 text-sm mt-1">Tap + to add items.</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {shoppingList.map((item, index) => (
-              <ShoppingListItemCard
-                key={item.id}
-                id={item.id}
-                title={item.title}
-                completed={item.completed}
-                onDelete={handleRemoveItem}
-                onToggle={handleToggleItem}
-                onAdd={index === 0 ? () => setShowInput(true) : undefined}
-              />
-            ))}
-          </div>
-        )}
-
-        {shoppingList.length > 0 && (
-          <div className="mt-10 flex justify-center">
             <button
-              type="button"
-              onClick={handleClearList}
-              className="px-4 py-2 rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-300 text-sm font-semibold shadow-sm hover:bg-red-100 dark:hover:bg-red-900/50 active:scale-95 transition-all"
+              type="submit"
+              aria-label="Lisää tuote"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-ink transition-colors hover:bg-brand-hover"
             >
-              Clear all items
+              <Plus className="h-5 w-5" aria-hidden />
             </button>
-          </div>
-        )}
-      </div>
+          </form>
+
+          {items.length === 0 && (
+            <div className="py-10 text-center">
+              <p className="text-lg font-semibold">Lista on tyhjä</p>
+              <p className="mt-2 text-muted">
+                Lisää tuote yltä tai{" "}
+                <Link to="/dinners" className="font-semibold text-accent underline underline-offset-4">
+                  valitse resepti
+                </Link>
+                , niin ainekset tulevat listalle.
+              </p>
+            </div>
+          )}
+
+          {renderItems(remaining)}
+
+          {completed.length > 0 && (
+            <section className={remaining.length > 0 ? "mt-8" : ""}>
+              <div className="mb-2 flex items-center justify-between">
+                <h2 className="font-semibold">Kerätty ({completed.length})</h2>
+                <button
+                  type="button"
+                  onClick={handleClearCompleted}
+                  className="h-11 text-sm font-semibold text-accent underline-offset-4 hover:underline"
+                >
+                  Poista kerätyt
+                </button>
+              </div>
+              {renderItems(completed)}
+            </section>
+          )}
+
+          {items.length > 0 && (
+            <div className="mt-10 flex min-h-11 flex-wrap items-center justify-center gap-x-6 text-sm font-semibold">
+              {isConfirmingClear ? (
+                <>
+                  <span>Poistetaanko kaikki {items.length} tuotetta?</span>
+                  <button type="button" onClick={handleClearAll} className="h-11 text-danger underline underline-offset-4">
+                    Poista kaikki
+                  </button>
+                  <button type="button" onClick={() => setIsConfirmingClear(false)} className="h-11">
+                    Peruuta
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={() => setIsConfirmingClear(true)} className="h-11 text-danger">
+                  Tyhjennä lista
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 };

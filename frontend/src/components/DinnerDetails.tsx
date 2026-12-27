@@ -1,181 +1,173 @@
-import React, { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import { fetchDinnerDetails, DinnerDetails as DinnerDetailsType, addToShoppingList } from "../helpers/api";
-import { ShoppingCart, Clock, Users, Timer, ChefHat, Utensils } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Check, Minus, Plus, ShoppingCart } from "lucide-react";
+import { addToShoppingList, Dinner, fetchDinnerDetails } from "../helpers/api";
+import { formatTimes, formatQty } from "../helpers/format";
+import { useToast } from "../context/ToastContext";
+import DinnerImage from "./DinnerImage";
+import FavoriteButton from "./FavoriteButton";
+import StatusMessage from "./StatusMessage";
+
+const MAX_SERVES = 20;
 
 const DinnerDetails: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const [dinner, setDinner] = useState<DinnerDetailsType | null>(null);
-  const [imageLoaded, setImageLoaded] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const showToast = useToast();
 
-  useEffect(() => {
-    const loadDinnerDetails = async () => {
-      try {
-        if (id) {
-          const details = await fetchDinnerDetails(id);
-          setDinner(details);
-        }
-      } catch (error) {
-        console.error("Error loading dinner details:", error);
-      }
-    };
+  const [dinner, setDinner] = useState<Dinner | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [serves, setServes] = useState(0);
+  const [doneSteps, setDoneSteps] = useState<number[]>([]);
+  const [isAdding, setIsAdding] = useState(false);
 
-    loadDinnerDetails();
+  const loadDinner = useCallback(async () => {
+    if (!id) return;
+    setFailed(false);
+    try {
+      const details = await fetchDinnerDetails(id);
+      setDinner(details);
+      setServes(details.serves);
+      setDoneSteps([]);
+    } catch (error) {
+      console.error("Error loading dinner details:", error);
+      setFailed(true);
+    }
   }, [id]);
 
-  const addShoppingList = async () => {
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    loadDinner();
+  }, [loadDinner]);
+
+  // "default" is the first page of the visit: there is nothing in the app to go back to
+  const goBack = () => (location.key === "default" ? navigate("/dinners") : navigate(-1));
+
+  const toggleStep = (step: number) =>
+    setDoneSteps((prev) => (prev.includes(step) ? prev.filter((s) => s !== step) : [...prev, step]));
+
+  const handleAdd = async () => {
+    if (!dinner) return;
+    setIsAdding(true);
     try {
-      if (id) {
-        await addToShoppingList(id);
-        console.log("Added to shopping list!");
-      }
+      const { added } = await addToShoppingList(dinner.id, serves);
+      showToast({
+        message: added === 1 ? "Lisätty 1 tuote" : `Lisätty ${added} tuotetta`,
+        link: { to: "/shoppinglist", label: "Avaa ostoslista" },
+      });
     } catch (error) {
-      console.log("Error adding to Shopping list:", error);
+      console.error("Error adding to shopping list:", error);
+      showToast({ message: "Lisäys ei onnistunut. Yritä uudelleen." });
+    } finally {
+      setIsAdding(false);
     }
   };
 
-  if (!dinner) {
+  if (failed) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-amber-50 dark:bg-black transition-colors">
-        <p className="text-gray-500 dark:text-gray-400 text-lg animate-pulse">
-          Loading dinner details...
-        </p>
-      </div>
+      <StatusMessage title="Reseptiä ei saatu avattua" action={{ label: "Yritä uudelleen", onClick: loadDinner }}>
+        Resepti on voitu poistaa, tai verkkoyhteys pätkii.
+      </StatusMessage>
     );
   }
 
-  const heroImage = Array.isArray(dinner.images)
-    ? dinner.images[0]
-    : (dinner.images as unknown as string);
+  if (!dinner) {
+    return <div className="h-[45dvh] animate-pulse bg-line" role="status" aria-label="Haetaan reseptiä" />;
+  }
+
+  const scale = dinner.serves > 0 ? serves / dinner.serves : 1;
+  const stepperButton =
+    "flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-surface transition-colors hover:border-accent disabled:pointer-events-none disabled:opacity-40";
 
   return (
-    <div className="min-h-screen bg-amber-50 dark:bg-black text-gray-900 dark:text-white font-['Space_Grotesk'] transition-colors">
-      <div className="w-full bg-amber-50 dark:bg-black py-5 px-6 text-center border-b border-amber-100 dark:border-gray-800 transition-colors">
-        <p className="text-xs font-semibold uppercase tracking-widest text-amber-500 dark:text-[#E7C36E]">
-          {dinner.title}
-        </p>
-      </div>
-
-      <div className="relative w-full h-[50vh] min-h-[400px] overflow-hidden">
-        <div
-          className={`absolute inset-0 bg-no-repeat bg-cover bg-center transition-all duration-700 ${imageLoaded ? "opacity-100 scale-100" : "opacity-0 scale-105"
-            }`}
-          style={{ backgroundImage: heroImage ? `url('${heroImage}')` : "none" }}
+    <article className="pb-12">
+      <div className="relative">
+        <DinnerImage dinner={dinner} className="h-[42dvh] w-full md:h-[52dvh]" />
+        <button
+          type="button"
+          onClick={goBack}
+          aria-label="Takaisin"
+          className="absolute top-4 left-4 flex h-11 w-11 items-center justify-center rounded-full bg-page shadow-md"
         >
-          {heroImage && (
-            <img
-              src={heroImage}
-              alt={dinner.title}
-              className="hidden"
-              onLoad={() => setImageLoaded(true)}
-            />
-          )}
-        </div>
-
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
-
-        <div className="absolute bottom-0 left-0 right-0 p-6 md:p-10">
-          <div className="max-w-4xl mx-auto">
-            <span className="inline-block px-3 py-1 text-xs font-semibold uppercase tracking-wider bg-amber-500/20 dark:bg-[#E7C36E]/20 text-amber-600 dark:text-[#E7C36E] rounded-full mb-4">
-              Recipe
-            </span>
-            <h1 className="text-3xl md:text-5xl font-bold text-white mb-4 leading-tight">
-              {dinner.title}
-            </h1>
-          </div>
-        </div>
+          <ArrowLeft className="h-5 w-5" aria-hidden />
+        </button>
+        <FavoriteButton dinnerId={dinner.id} className="absolute top-4 right-4" />
       </div>
 
-      <div className="max-w-4xl mx-auto px-4 md:px-6 -mt-6 relative z-10 pb-16">
-        <div className="flex justify-center mt-8 mb-8">
-          <button
-            onClick={addShoppingList}
-            className="group flex items-center gap-3 px-6 py-3 rounded-full bg-[#E7C36E] text-black font-semibold shadow-lg hover:bg-[#d1ac5a] hover:scale-105 active:scale-95 transition-all duration-200"
-          >
-            <ShoppingCart className="w-5 h-5" />
-            Add to Shopping List
-          </button>
-        </div>
+      <div className="mx-auto max-w-5xl px-5 pt-7 md:px-8">
+        <h1 className="text-3xl leading-tight font-bold tracking-tight break-words hyphens-auto md:text-5xl">{dinner.title}</h1>
+        <p className="mt-3 text-muted">
+          {formatTimes(dinner)}
+        </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
-          <div className="p-4 text-center bg-white dark:bg-[#121212] rounded-lg border border-amber-200 dark:border-gray-800 transition-colors">
-            <Users className="w-5 h-5 text-amber-600 dark:text-[#E7C36E] mx-auto mb-2" />
-            <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
-              Serves
-            </p>
-            <p className="text-xl font-semibold text-gray-900 dark:text-white">{dinner.serves}</p>
-          </div>
-
-          <div className="p-4 text-center bg-white dark:bg-[#121212] rounded-lg border border-amber-200 dark:border-gray-800 transition-colors">
-            <Timer className="w-5 h-5 text-amber-600 dark:text-[#E7C36E] mx-auto mb-2" />
-            <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
-              Prep
-            </p>
-            <p className="text-xl font-semibold text-gray-900 dark:text-white">
-              {dinner.preparationTime} mins
-            </p>
-          </div>
-
-          <div className="p-4 text-center bg-white dark:bg-[#121212] rounded-lg border border-amber-200 dark:border-gray-800 transition-colors">
-            <Clock className="w-5 h-5 text-amber-600 dark:text-[#E7C36E] mx-auto mb-2" />
-            <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
-              Total
-            </p>
-            <p className="text-xl font-semibold text-gray-900 dark:text-white">
-              {dinner.totalTime} mins
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="shadow-lg overflow-hidden rounded-lg">
-            <div className="bg-[#E7C36E] px-6 py-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-black/20 flex items-center justify-center">
-                <ChefHat className="w-5 h-5 text-white" />
+        <div className="mt-10 grid gap-12 md:grid-cols-[2fr_3fr] md:gap-14">
+          <section>
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="text-xl font-bold">Ainekset</h2>
+              <div className="flex items-center gap-2" role="group" aria-label="Annosmäärä">
+                <button type="button" aria-label="Vähemmän annoksia" disabled={serves <= 1} onClick={() => setServes(serves - 1)} className={stepperButton}>
+                  <Minus className="h-4 w-4" aria-hidden />
+                </button>
+                <span aria-live="polite" className="w-16 text-center font-medium tabular-nums">{serves} hlö</span>
+                <button type="button" aria-label="Enemmän annoksia" disabled={serves >= MAX_SERVES} onClick={() => setServes(serves + 1)} className={stepperButton}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                </button>
               </div>
-              <h2 className="text-2xl font-bold text-white">Ingredients</h2>
             </div>
-            <div className="bg-amber-50 dark:bg-[#111] p-6">
-              <ul className="space-y-3 text-gray-800 dark:text-gray-200">
-                {dinner.ingredients.map((ingredient, index) => (
-                  <li key={index} className="leading-relaxed">
-                    {ingredient.qty && ingredient.unit ? (
-                      <>
-                        <span className="font-semibold text-amber-600 dark:text-[#E7C36E]">
-                          {ingredient.qty} {ingredient.unit}
-                        </span>{" "}
-                        {ingredient.name}
-                      </>
-                    ) : (
-                      ingredient.name
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
 
-          <div className="shadow-lg overflow-hidden rounded-lg">
-            <div className="bg-emerald-700 px-6 py-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-black/20 flex items-center justify-center">
-                <Utensils className="w-5 h-5 text-emerald-200" />
-              </div>
-              <h2 className="text-2xl font-bold text-white">Steps</h2>
-            </div>
-            <div className="bg-amber-50 dark:bg-[#111] p-6">
-              <ol className="space-y-4 list-decimal pl-5 text-gray-800 dark:text-gray-200">
-                {dinner.steps.map((step, index) => (
-                  <li key={index} className="leading-relaxed">
-                    {step}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </div>
+            <ul className="mt-4 divide-y divide-line border-y border-line">
+              {(dinner.ingredients ?? []).map((ingredient, index) => (
+                <li key={index} className="flex gap-4 py-2.5">
+                  <span className="w-20 shrink-0 font-semibold text-accent tabular-nums">
+                    {ingredient.qty ? `${formatQty(ingredient.qty, scale)} ${ingredient.unit ?? ""}` : ""}
+                  </span>
+                  <span className="min-w-0 break-words">{ingredient.name}</span>
+                </li>
+              ))}
+            </ul>
 
+            <button
+              type="button"
+              onClick={handleAdd}
+              disabled={isAdding}
+              className="mt-6 flex h-12 w-full items-center justify-center gap-3 rounded-xl bg-brand font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:opacity-60"
+            >
+              <ShoppingCart className="h-5 w-5" aria-hidden />
+              Lisää ostoslistalle
+            </button>
+          </section>
+
+          <section>
+            <h2 className="flex h-11 items-center text-xl font-bold">Vaiheet</h2>
+            <p className="mt-1 text-sm text-muted">Merkitse vaihe tehdyksi napauttamalla.</p>
+            <ol className="mt-3 space-y-1">
+              {(dinner.steps ?? []).map((step, index) => {
+                const isDone = doneSteps.includes(index);
+                return (
+                  <li key={index}>
+                    <button
+                      type="button"
+                      aria-pressed={isDone}
+                      onClick={() => toggleStep(index)}
+                      className="-mx-3 flex w-[calc(100%+1.5rem)] gap-4 rounded-xl px-3 py-3 text-left transition-colors hover:bg-surface"
+                    >
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold tabular-nums ${isDone ? "border-done bg-done text-page" : "border-line text-accent"
+                          }`}
+                      >
+                        {isDone ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> : index + 1}
+                      </span>
+                      <span className={`min-w-0 pt-0.5 text-lg leading-relaxed break-words ${isDone ? "text-muted line-through" : ""}`}>{step}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
         </div>
       </div>
-    </div>
+    </article>
   );
 };
 

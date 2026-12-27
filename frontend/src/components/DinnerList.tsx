@@ -1,161 +1,156 @@
-import React, { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import {
-  searchDinners,
-  Dinner,
-} from "../helpers/api";
+import React, { useCallback, useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Heart, Search } from "lucide-react";
+import { searchDinners, Dinner } from "../helpers/api";
+import { formatMinutes } from "../helpers/format";
+import { useFavorites } from "../context/FavoritesContext";
+import DinnerImage from "./DinnerImage";
+import FavoriteButton from "./FavoriteButton";
+import StatusMessage from "./StatusMessage";
 
-type PrepTimeFilter = number | null;
+const PREP_TIMES = [15, 30, 45, 60];
+
+const chipClass = (active: boolean) =>
+  `flex h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors ${active ? "border-brand bg-brand text-brand-ink" : "border-line bg-surface hover:border-accent"
+  }`;
 
 const DinnerList: React.FC = () => {
-  const [dinners, setDinners] = useState<Dinner[]>([]);
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [prepTimeFilter, setPrepTimeFilter] = useState<PrepTimeFilter>(null);
-  const [isPrepDropdownOpen, setIsPrepDropdownOpen] = useState(false);
-  const navigate = useNavigate();
-  const debounceTimeout = useRef<number | null>(null);
-  const prepDropdownRef = useRef<HTMLDivElement | null>(null);
+  // Filters live in the URL so they are still there when returning from a recipe
+  const [searchParams, setSearchParams] = useSearchParams();
+  const maxPrepTime = Number(searchParams.get("prep")) || undefined;
+  const onlyFavorites = searchParams.get("fav") === "1";
+  // Router updates are deferred, so the input needs a state of its own to keep up with typing
+  const [query, setQuery] = useState(searchParams.get("q") ?? "");
 
-  const prepTimeLabel = prepTimeFilter ? `${prepTimeFilter} min or less` : "Any prep time";
+  const [dinners, setDinners] = useState<Dinner[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const { favorites } = useFavorites();
 
-  const applyLocalFilterFallback = (items: Dinner[]) => {
-    return items.filter((dinner) => {
-      if (prepTimeFilter !== null && dinner.preparationTime > prepTimeFilter) return false;
-      return true;
-    });
-  };
-
-  const fetchData = async () => {
-    try {
-      const searched = await searchDinners(searchQuery, {
-        maxPrepTime: prepTimeFilter ?? undefined,
-      });
-
-      const fallbackFiltered = applyLocalFilterFallback(searched);
-      setDinners(fallbackFiltered);
-    } catch (error) {
-      console.error("Error fetching dinners:", error);
-    }
-  };
+  const setParam = useCallback(
+    (key: string, value: string | undefined) =>
+      setSearchParams(
+        (prev) => {
+          if (value) prev.set(key, value);
+          else prev.delete(key);
+          return prev;
+        },
+        { replace: true }
+      ),
+    [setSearchParams]
+  );
 
   useEffect(() => {
-    if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
-
-    debounceTimeout.current = window.setTimeout(() => {
-      fetchData();
-    }, 500);
+    let isStale = false;
+    const timeout = window.setTimeout(async () => {
+      try {
+        const found = await searchDinners(query, { maxPrepTime });
+        if (isStale) return;
+        setDinners(found);
+        setFailed(false);
+      } catch (error) {
+        console.error("Error fetching dinners:", error);
+        if (!isStale) setFailed(true);
+      }
+    }, query ? 250 : 0);
 
     return () => {
-      if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+      isStale = true;
+      clearTimeout(timeout);
     };
-  }, [searchQuery, prepTimeFilter]);
+  }, [query, maxPrepTime, attempt]);
 
-  useEffect(() => {
-    const handleOutsideClick = (event: MouseEvent) => {
-      const targetNode = event.target as Node;
-      if (prepDropdownRef.current && !prepDropdownRef.current.contains(targetNode)) {
-        setIsPrepDropdownOpen(false);
-      }
-    };
+  const clearFilters = () => {
+    setQuery("");
+    setSearchParams({}, { replace: true });
+  };
 
-    document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, []);
+  const visible = dinners?.filter((dinner) => !onlyFavorites || favorites.includes(dinner.id));
+  const hasFilters = Boolean(query || maxPrepTime || onlyFavorites);
 
   return (
-    <div className="min-h-screen bg-amber-50 dark:bg-black text-gray-900 dark:text-white font-['Space_Grotesk'] pb-20 transition-colors">
-      {/* Header */}
-      <div className="px-6 pt-10 pb-4">
-        <p className="text-xs font-semibold uppercase tracking-widest text-amber-500 dark:text-[#E7C36E] mb-1">Browse</p>
-        <h1 className="text-3xl font-black text-gray-900 dark:text-white">Dinners</h1>
-      </div>
+    <div className="mx-auto max-w-6xl px-5 pt-8 pb-10 md:px-8">
+      <h1 className="text-3xl font-bold tracking-tight">Reseptit</h1>
 
-      <div className="px-6 mb-6">
+      <div className="relative mt-5">
+        <Search className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-muted" aria-hidden />
         <input
           type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search dinners..."
-          className="w-full p-3 rounded-xl bg-white dark:bg-gray-900 text-gray-900 dark:text-white border border-amber-100 dark:border-gray-800 focus:ring-2 focus:ring-amber-400 dark:focus:ring-[#E7C36E] outline-none transition-all shadow-sm"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setParam("q", e.target.value);
+          }}
+          placeholder="Hae ruokaa nimellä"
+          aria-label="Hae ruokaa nimellä"
+          className="h-12 w-full rounded-xl border border-line bg-surface pr-4 pl-12 placeholder:text-muted"
         />
       </div>
 
-      <div className="px-6 mb-6">
-        <div ref={prepDropdownRef} className="relative">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-            Prep Time
-          </p>
+      <div className="-mx-5 mt-4 flex gap-2 overflow-x-auto px-5 py-1 md:mx-0 md:px-0">
+        <button
+          type="button"
+          aria-pressed={onlyFavorites}
+          onClick={() => setParam("fav", onlyFavorites ? undefined : "1")}
+          className={chipClass(onlyFavorites)}
+        >
+          <Heart className="h-4 w-4" fill={onlyFavorites ? "currentColor" : "none"} aria-hidden />
+          Suosikit
+        </button>
+        {PREP_TIMES.map((time) => (
           <button
+            key={time}
             type="button"
-            onClick={() => setIsPrepDropdownOpen((prev) => !prev)}
-            className="w-full px-3 py-2 rounded-xl bg-white dark:bg-gray-900 text-gray-800 dark:text-white border border-amber-100 dark:border-gray-800 text-left flex items-center justify-between"
+            aria-pressed={maxPrepTime === time}
+            aria-label={`Valmistelu enintään ${time} min`}
+            onClick={() => setParam("prep", maxPrepTime === time ? undefined : String(time))}
+            className={chipClass(maxPrepTime === time)}
           >
-            <span>{prepTimeLabel}</span>
-            <span className="text-amber-500">{isPrepDropdownOpen ? "▲" : "▼"}</span>
+            Valmistelu ≤ {time} min
           </button>
-
-          {isPrepDropdownOpen && (
-            <div className="absolute z-20 mt-2 w-full rounded-xl border border-amber-100 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg overflow-hidden">
-              <button
-                type="button"
-                onClick={() => {
-                  setPrepTimeFilter(null);
-                  setIsPrepDropdownOpen(false);
-                }}
-                className={`w-full px-3 py-2 text-left hover:bg-amber-50 dark:hover:bg-gray-800 transition-colors ${prepTimeFilter === null ? "text-amber-600 dark:text-[#E7C36E]" : "text-gray-700 dark:text-gray-100"
-                  }`}
-              >
-                Any prep time
-              </button>
-              {[15, 30, 45, 60].map((time) => (
-                <button
-                  key={time}
-                  type="button"
-                  onClick={() => {
-                    setPrepTimeFilter(time);
-                    setIsPrepDropdownOpen(false);
-                  }}
-                  className={`w-full px-3 py-2 text-left hover:bg-amber-50 dark:hover:bg-gray-800 transition-colors ${prepTimeFilter === time ? "text-amber-600 dark:text-[#E7C36E]" : "text-gray-700 dark:text-gray-100"
-                    }`}
-                >
-                  {time} min or less
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        ))}
       </div>
 
-      <div className="px-6">
-        {dinners.length === 0 ? (
-          <p className="text-gray-500 dark:text-gray-600 text-lg">No dinners found.</p>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {dinners.map((dinner) => (
-              <div
-                key={dinner.id}
-                className="relative overflow-hidden rounded-lg transform hover:scale-105 transition duration-200 cursor-pointer"
-                onClick={() => navigate(`/dinner/${dinner.id}`)}
-              >
-                {dinner.images && (
-                  <div
-                    className="w-full h-56 bg-cover bg-center"
-                    style={{ backgroundImage: `url('${dinner.images}')` }}
-                  />
-                )}
-                <div className="absolute bottom-0 w-full bg-white/80 dark:bg-black/60 backdrop-blur-sm p-3 flex flex-col items-center text-center">
-                  <h2 className="text-lg font-semibold text-amber-600 dark:text-[#E7C36E]">{dinner.title}</h2>
-                  <div className="flex text-amber-600 dark:text-[#E7C36E] text-opacity-70 text-sm mt-1">
-                    <span>{dinner.preparationTime} min</span>
-                    <span className="mx-2">•</span>
-                    <span>{dinner.totalTime} min</span>
+      {failed ? (
+        <StatusMessage title="Reseptejä ei saatu haettua" action={{ label: "Yritä uudelleen", onClick: () => setAttempt(attempt + 1) }}>
+          Tarkista verkkoyhteys ja kokeile uudelleen.
+        </StatusMessage>
+      ) : visible?.length === 0 ? (
+        <StatusMessage
+          title={onlyFavorites && favorites.length === 0 ? "Ei vielä suosikkeja" : "Ei osumia"}
+          action={hasFilters ? { label: "Näytä kaikki reseptit", onClick: clearFilters } : undefined}
+        >
+          {onlyFavorites && favorites.length === 0
+            ? "Paina sydäntä reseptin kohdalla, niin löydät sen täältä."
+            : "Kokeile toista hakusanaa tai väljempää rajausta."}
+        </StatusMessage>
+      ) : (
+        <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-7 lg:grid-cols-3 lg:gap-x-6 xl:grid-cols-4">
+          {visible
+            ? visible.map((dinner) => (
+              <li key={dinner.id} className="relative">
+                <Link to={`/dinner/${dinner.id}`} className="group block rounded-xl">
+                  <div className="aspect-[4/3] overflow-hidden rounded-xl">
+                    <DinnerImage
+                      dinner={dinner}
+                      lazy
+                      className="h-full w-full transition-transform duration-300 group-hover:scale-105"
+                    />
                   </div>
-                </div>
-              </div>
+                  <h2 className="mt-3 leading-snug font-semibold break-words hyphens-auto group-hover:text-accent">{dinner.title}</h2>
+                  <p className="mt-1 text-sm text-muted">
+                    {formatMinutes(dinner.totalTime)}
+                    {dinner.preparationTime < dinner.totalTime && `, valmistelu ${formatMinutes(dinner.preparationTime)}`}
+                  </p>
+                </Link>
+                <FavoriteButton dinnerId={dinner.id} className="absolute top-2 right-2" />
+              </li>
+            ))
+            : Array.from({ length: 8 }, (_, i) => (
+              <li key={i} className="aspect-[4/3] animate-pulse rounded-xl bg-line" />
             ))}
-          </div>
-        )}
-      </div>
+        </ul>
+      )}
     </div>
   );
 };

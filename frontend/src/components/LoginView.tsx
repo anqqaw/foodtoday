@@ -1,137 +1,126 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google';
-import axios from 'axios';
+import React, { useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { GoogleOAuthProvider, GoogleLogin, CredentialResponse } from '@react-oauth/google';
+import { isAxiosError } from 'axios';
+import { authenticate } from '../helpers/api';
+import { getToken, setToken } from '../helpers/auth';
 
-const ENDPOINT = import.meta.env.VITE_ENDPOINT || 'http://localhost:9000';
+const errorMessage = (error: unknown): string => {
+  const status = isAxiosError(error) ? error.response?.status : undefined;
+  if (status === 401) return 'Väärä sähköposti tai salasana.';
+  if (status === 409) return 'Tällä sähköpostilla on jo tili. Kirjaudu sisään.';
+  return 'Kirjautuminen ei onnistunut. Yritä hetken päästä uudelleen.';
+};
+
+const inputClass = 'h-12 w-full rounded-xl border border-line bg-surface px-4 placeholder:text-muted';
 
 const LoginView: React.FC = () => {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isRegistering, setIsRegistering] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const token = localStorage.getItem('googleAuthToken');
-    if (token) {
-      axios.get(`${ENDPOINT}/api/dinners`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-        .then(() => {
-          navigate('/');
-        })
-        .catch(() => { });
-    }
-  }, [navigate]);
+  // A stale token is dropped by the API client on the first 401, which leads back here
+  if (getToken()) return <Navigate to="/" replace />;
 
-  const handleGoogleLoginSuccess = (response: any) => {
-    const token = response.credential;
-    localStorage.setItem('googleAuthToken', token);
-    navigate('/');
+  const logIn = (token: string) => {
+    setToken(token);
+    navigate('/', { replace: true });
   };
 
-  const handleGoogleLoginFailure = () => {
-    console.error('Google login failed');
+  const handleGoogleLoginSuccess = (response: CredentialResponse) => {
+    if (response.credential) logIn(response.credential);
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
+    setError(null);
+    setIsSubmitting(true);
     try {
-      const path = isRegistering ? '/register' : '/login';
-      const res = await axios.post(`${ENDPOINT}/api${path}`, { email, password });
-
-      localStorage.setItem('googleAuthToken', res.data.token);
-      navigate('/');
-    } catch (err: any) {
-      console.error('Auth failed:', err.response?.data || err.message);
+      logIn(await authenticate(isRegistering ? 'register' : 'login', email, password));
+    } catch (err) {
+      console.error('Auth failed:', err);
+      setError(errorMessage(err));
+      setIsSubmitting(false);
     }
   };
 
   return (
     <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
-      <div className="flex min-h-screen bg-amber-50 dark:bg-black transition-colors">
-
-        {/* Left panel - branding */}
-        <div className="hidden md:flex flex-col justify-center items-center w-1/2 bg-amber-500 dark:bg-[#1a1a1a] px-12 text-white">
-          <div className="max-w-xs text-center">
-            <div className="text-7xl mb-6">🍽️</div>
-            <h1 className="text-4xl font-black tracking-tight mb-3">FoodToday</h1>
-            <p className="text-amber-100 dark:text-gray-400 text-lg leading-relaxed">
-              Discover what to cook today. Swipe through recipes, build your shopping list.
-            </p>
-          </div>
+      <div className="flex min-h-dvh flex-col md:flex-row">
+        {/* Branding */}
+        <div className="flex flex-col justify-end bg-brand px-6 pt-14 pb-8 text-brand-ink md:w-1/2 md:p-14">
+          <p className="text-4xl font-bold tracking-tight md:text-6xl">FoodToday</p>
+          <p className="mt-3 max-w-sm text-lg">
+            Keksi, mitä tänään syödään. Selaa ruokia ja kerää ainekset ostoslistalle.
+          </p>
         </div>
 
-        {/* Right panel - form */}
-        <div className="flex flex-col justify-center items-center w-full md:w-1/2 px-6 py-12">
-          {/* Mobile logo */}
-          <div className="md:hidden text-center mb-8">
-            <div className="text-5xl mb-2">🍽️</div>
-            <h1 className="text-3xl font-black text-amber-500 tracking-tight">FoodToday</h1>
-          </div>
-
+        {/* Form */}
+        <div className="flex flex-1 flex-col items-center justify-center px-6 py-10">
           <div className="w-full max-w-sm">
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-1">
-              {isRegistering ? 'Luo tili' : 'Tervetuloa takaisin'}
-            </h2>
-            <p className="text-gray-500 dark:text-gray-400 text-sm mb-8">
-              {isRegistering ? 'Rekisteröidy aloittaaksesi' : 'Kirjaudu jatkaaksesi'}
-            </p>
+            <h1 className="text-2xl font-bold">{isRegistering ? 'Luo tili' : 'Tervetuloa takaisin'}</h1>
 
-            <form onSubmit={handleFormSubmit} className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wide">
-                  Sähköposti
-                </label>
+            <form onSubmit={handleFormSubmit} className="mt-6 flex flex-col gap-4">
+              <label className="flex flex-col gap-1.5 font-medium">
+                Sähköposti
                 <input
                   type="email"
+                  required
+                  autoComplete="email"
                   placeholder="nimi@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-white dark:bg-gray-900 text-gray-900 dark:text-white border border-amber-200 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:focus:ring-amber-600 transition-all"
+                  className={inputClass}
                 />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wide">
-                  Salasana
-                </label>
+              </label>
+              <label className="flex flex-col gap-1.5 font-medium">
+                Salasana
                 <input
                   type="password"
-                  placeholder="••••••••"
+                  required
+                  autoComplete={isRegistering ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-white dark:bg-gray-900 text-gray-900 dark:text-white border border-amber-200 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:focus:ring-amber-600 transition-all"
+                  className={inputClass}
                 />
-              </div>
+              </label>
+
+              {error && <p role="alert" className="text-danger">{error}</p>}
 
               <button
                 type="submit"
-                className="mt-2 w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-semibold transition-all duration-150 shadow-md"
+                disabled={isSubmitting}
+                className="mt-1 h-12 w-full rounded-xl bg-brand font-semibold text-brand-ink transition-colors hover:bg-brand-hover disabled:opacity-60"
               >
                 {isRegistering ? 'Rekisteröidy' : 'Kirjaudu sisään'}
               </button>
             </form>
 
-            <div className="flex items-center gap-3 my-6">
-              <div className="flex-1 h-px bg-gray-200 dark:bg-gray-800" />
-              <span className="text-xs text-gray-400 uppercase tracking-wide">tai</span>
-              <div className="flex-1 h-px bg-gray-200 dark:bg-gray-800" />
+            <div className="my-6 flex items-center gap-3 text-sm text-muted">
+              <div className="h-px flex-1 bg-line" />
+              tai
+              <div className="h-px flex-1 bg-line" />
             </div>
 
             <div className="flex justify-center">
               <GoogleLogin
                 onSuccess={handleGoogleLoginSuccess}
-                onError={handleGoogleLoginFailure}
+                onError={() => setError('Google-kirjautuminen ei onnistunut. Yritä uudelleen.')}
               />
             </div>
 
-            <p className="mt-6 text-center text-sm text-gray-500 dark:text-gray-400">
+            <p className="mt-6 text-center text-muted">
               {isRegistering ? 'Onko sinulla jo tili?' : 'Ei vielä tiliä?'}{' '}
               <button
-                className="text-amber-500 hover:text-amber-600 font-semibold transition-colors"
-                onClick={() => setIsRegistering(!isRegistering)}
+                type="button"
+                className="font-semibold text-accent underline-offset-4 hover:underline"
+                onClick={() => {
+                  setIsRegistering(!isRegistering);
+                  setError(null);
+                }}
               >
                 {isRegistering ? 'Kirjaudu tästä' : 'Rekisteröidy tästä'}
               </button>

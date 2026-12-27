@@ -1,51 +1,42 @@
 import React from 'react';
-import { Sun, Moon } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { LogOut, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { clearToken } from '../helpers/auth';
 
 const SettingsView: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
+  const navigate = useNavigate();
+  const isDark = theme === 'dark';
+  const ThemeIcon = isDark ? Moon : Sun;
+
+  const handleLogout = () => {
+    clearToken();
+    navigate('/login');
+  };
 
   return (
-    <div className="flex flex-col min-h-screen bg-amber-50 dark:bg-black text-gray-900 dark:text-white transition-colors">
-      {/* Header */}
-      <div className="px-6 pt-10 pb-4">
-        <p className="text-xs font-semibold uppercase tracking-widest text-amber-500 dark:text-[#E7C36E] mb-1">App</p>
-        <h1 className="text-3xl font-black text-gray-900 dark:text-white">Settings</h1>
-      </div>
+    <div className="mx-auto max-w-2xl px-5 pt-8 pb-10 md:px-8">
+      <h1 className="text-3xl font-bold tracking-tight">Asetukset</h1>
 
-      {/* Section */}
-      <div className="px-6 mt-4">
-        <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 mb-3">Appearance</p>
-        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-amber-100 dark:border-gray-800 overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-gray-800 flex items-center justify-center">
-                {theme === 'dark' ? (
-                  <Moon className="w-4 h-4 text-[#E7C36E]" />
-                ) : (
-                  <Sun className="w-4 h-4 text-amber-500" />
-                )}
-              </div>
-              <div>
-                <p className="font-semibold text-sm">Dark mode</p>
-                <p className="text-xs text-gray-400 dark:text-gray-500">
-                  {theme === 'dark' ? 'On' : 'Off'}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={toggleTheme}
-              className={`relative w-12 h-6 rounded-full transition-colors duration-300 focus:outline-none ${theme === 'dark' ? 'bg-[#E7C36E]' : 'bg-gray-200'
-                }`}
-              aria-label="Toggle dark mode"
-            >
-              <span
-                className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow transition-transform duration-300 ${theme === 'dark' ? 'translate-x-6' : 'translate-x-0'
-                  }`}
-              />
-            </button>
-          </div>
-        </div>
+      <div className="mt-6 divide-y divide-line rounded-xl border border-line bg-surface">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isDark}
+          onClick={toggleTheme}
+          className="flex w-full items-center gap-4 px-4 py-4 text-left"
+        >
+          <ThemeIcon className="h-5 w-5 text-accent" aria-hidden />
+          <span className="flex-1 font-medium">Tumma teema</span>
+          <span aria-hidden className={`relative h-7 w-12 rounded-full transition-colors ${isDark ? 'bg-brand' : 'bg-muted'}`}>
+            <span className={`absolute top-1 left-1 h-5 w-5 rounded-full bg-page transition-transform ${isDark ? 'translate-x-5' : ''}`} />
+          </span>
+        </button>
+        <button type="button" onClick={handleLogout} className="flex w-full items-center gap-4 px-4 py-4 text-left font-medium">
+          <LogOut className="h-5 w-5 text-accent" aria-hidden />
+          Kirjaudu ulos
+        </button>
       </div>
     </div>
   );
