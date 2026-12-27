@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrowserRouter as Router, Route, Routes, Navigate } from 'react-router-dom';
+import HomeView from './components/HomeView';
 import TodayView from './components/TodayView';
 import LoginView from './components/LoginView';
 import DinnerDetails from './components/DinnerDetails';
@@ -19,7 +20,8 @@ const App: React.FC = () => (
       <Route path="/login" element={<LoginView />} />
 
       <Route element={<RequireAuth><Layout /></RequireAuth>}>
-        <Route path="/" element={<TodayView />} />
+        <Route path="/" element={<HomeView />} />
+        <Route path="/today" element={<TodayView />} />
         <Route path="/dinner/:id" element={<DinnerDetails />} />
         <Route path="/dinners" element={<DinnerList />} />
         <Route path="/shoppinglist" element={<ShoppingList />} />

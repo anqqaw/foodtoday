@@ -21,7 +21,9 @@ const NavBar: React.FC = () => {
       <ul className="mx-auto flex h-16 max-w-lg md:h-full md:flex-col md:justify-center md:gap-2">
         {menuItems.map(({ icon: Icon, label, path }) => {
           const isActive =
-            pathname === path || (path === "/dinners" && pathname.startsWith("/dinner/"));
+            pathname === path ||
+            (path === "/" && pathname === "/today") ||
+            (path === "/dinners" && pathname.startsWith("/dinner/"));
           return (
             <li key={path} className="flex-1 md:flex-none">
               <NavLink

@@ -59,21 +59,24 @@ const mockApi = async (page: Page) => {
   return requests;
 };
 
-test('today view steps through suggestions and keeps its place', async ({ page }) => {
+test('the circle opens suggestions that scroll down and keep their place', async ({ page }) => {
   await mockApi(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Lihapullat' })).toBeVisible();
+  await page.getByRole('link', { name: 'FoodToday' }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  const first = page.getByRole('region', { name: 'Lihapullat' }).first();
+  const second = page.getByRole('region', { name: 'Karjalanpaisti' }).first();
+  await expect(first).toBeInViewport({ ratio: 0.9 });
 
-  await page.getByRole('button', { name: 'Seuraava ehdotus' }).click();
-  await expect(page.getByRole('heading', { name: 'Karjalanpaisti' })).toBeVisible();
+  await page.mouse.move(640, 200);
+  await page.mouse.wheel(0, 600);
+  await expect(second).toBeInViewport({ ratio: 0.9 });
+  await expect(first).not.toBeInViewport({ ratio: 0.1 });
 
-  await page.getByRole('link', { name: 'Tehdään tämä' }).click();
+  await second.getByRole('link', { name: 'Tehdään tämä' }).click();
   await expect(page).toHaveURL(/\/dinner\/2$/);
   await page.getByRole('button', { name: 'Takaisin' }).click();
-  await expect(page.getByRole('heading', { name: 'Karjalanpaisti' })).toBeVisible();
-
-  await page.getByRole('button', { name: 'Edellinen ehdotus' }).click();
-  await expect(page.getByRole('heading', { name: 'Lihapullat' })).toBeVisible();
+  await expect(second).toBeInViewport({ ratio: 0.9 });
 });
 
 test('recipes can be searched, filtered and saved as favourites', async ({ page }) => {
@@ -118,15 +121,40 @@ test('shopping list items can be added, ticked off and cleared', async ({ page }
   await expect(page.getByText('Juustoa')).toBeVisible();
 
   await page.getByText('Maitoa').click();
-  await expect(page.getByRole('heading', { name: 'Kerätty (2)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Otettu (2)' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Poista kerätyt' }).click();
+  await page.getByRole('button', { name: 'Poista otetut' }).click();
   await expect(page.getByText('Maitoa')).toBeHidden();
   await expect(page.getByText('Juustoa')).toBeVisible();
 
   await page.getByRole('button', { name: 'Tyhjennä lista' }).click();
   await page.getByRole('button', { name: 'Poista kaikki' }).click();
   await expect(page.getByText('Lista on tyhjä')).toBeVisible();
+});
+
+test('shopping list items can be swiped left to tick off and right to delete', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/shoppinglist');
+
+  const swipe = async (title: string, distance: number) => {
+    const box = (await page.getByText(title).boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + distance, y, { steps: 8 });
+    await page.mouse.up();
+  };
+
+  // Too short a swipe does nothing
+  await swipe('Maitoa', -40);
+  await expect(page.getByRole('heading', { name: 'Otettu (1)' })).toBeVisible();
+
+  await swipe('Maitoa', -120);
+  await expect(page.getByRole('heading', { name: 'Otettu (2)' })).toBeVisible();
+
+  await swipe('Maitoa', 120);
+  await expect(page.getByText('Maitoa')).toBeHidden();
+  await expect(page.getByText('Leipää')).toBeVisible();
 });
 
 test('visitors without a token are sent to the login page', async ({ page }) => {

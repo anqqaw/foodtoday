@@ -1,34 +1,46 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { useSwipeable } from "react-swipeable";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigationType } from "react-router-dom";
+import { ArrowDown } from "lucide-react";
 import { fetchRandomDinner, Dinner } from "../helpers/api";
-import { formatTimes } from "../helpers/format";
+import { formatMinutes } from "../helpers/format";
 import DinnerImage from "./DinnerImage";
 import FavoriteButton from "./FavoriteButton";
 import StatusMessage from "./StatusMessage";
 
 // How many of the latest suggestions are kept from coming up again
 const EXCLUDE_LATEST = 30;
+// How many suggestions are kept ready below the current one
+const KEEP_AHEAD = 2;
 
-// Survives a visit to the recipe, so coming back shows the same suggestion
+// Survives a visit to the recipe, so going back shows the same suggestion
 let saved: { dinners: Dinner[]; index: number } = { dinners: [], index: 0 };
 
+/** Full-screen suggestions, one below the other, with more loaded while scrolling. */
 const TodayView: React.FC = () => {
-  const [dinners, setDinners] = useState<Dinner[]>(saved.dinners);
-  const [index, setIndex] = useState(saved.index);
-  const [direction, setDirection] = useState<"next" | "previous">("next");
+  // Coming from the circle starts afresh; the browser's back button returns to where the user was
+  const navigationType = useNavigationType();
+  const [isFresh] = useState(navigationType !== "POP");
+  // The home page hands over the dinner it has in its background
+  const firstDinner: Dinner | null | undefined = useLocation().state?.dinner;
+  const [dinners, setDinners] = useState<Dinner[]>(
+    isFresh ? (firstDinner ? [firstDinner] : []) : saved.dinners
+  );
+  const [index, setIndex] = useState(isFresh ? 0 : saved.index);
   const [failed, setFailed] = useState(false);
   const isLoading = useRef(false);
+  const feed = useRef<HTMLDivElement>(null);
+  const startIndex = useRef(index);
+
+  useLayoutEffect(() => {
+    if (feed.current) feed.current.scrollTop = startIndex.current * feed.current.clientHeight;
+  }, []);
 
   const loadMore = useCallback(async () => {
     if (isLoading.current) return;
     isLoading.current = true;
     setFailed(false);
     try {
-      const excludeIds = dinners.slice(-EXCLUDE_LATEST).map((dinner) => dinner.id);
-      const dinner = await fetchRandomDinner(excludeIds);
-      if (dinner.images?.[0]) new Image().src = dinner.images[0];
+      const dinner = await fetchRandomDinner(dinners.slice(-EXCLUDE_LATEST).map(({ id }) => id));
       isLoading.current = false;
       setDinners((prev) => [...prev, dinner]);
     } catch (error) {
@@ -38,123 +50,92 @@ const TodayView: React.FC = () => {
     }
   }, [dinners]);
 
-  // Always keep one suggestion ready ahead of the current one
   useEffect(() => {
-    if (index >= dinners.length - 1) loadMore();
+    if (dinners.length - 1 - index < KEEP_AHEAD) loadMore();
   }, [index, dinners.length, loadMore]);
 
   useEffect(() => {
     saved = { dinners, index };
   }, [dinners, index]);
 
-  const hasNext = index < dinners.length - 1;
-  const hasPrevious = index > 0;
+  const handleScroll = () => {
+    if (feed.current) setIndex(Math.round(feed.current.scrollTop / feed.current.clientHeight));
+  };
 
-  const showNext = useCallback(() => {
-    if (hasNext) {
-      setDirection("next");
-      setIndex(index + 1);
-    } else {
-      loadMore();
-    }
-  }, [hasNext, index, loadMore]);
-
-  const showPrevious = useCallback(() => {
-    if (!hasPrevious) return;
-    setDirection("previous");
-    setIndex(index - 1);
-  }, [hasPrevious, index]);
+  const scrollBy = useCallback((screens: number) => {
+    feed.current?.scrollBy({ top: screens * feed.current.clientHeight, behavior: "smooth" });
+  }, []);
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "ArrowDown") showNext();
-      else if (event.key === "ArrowUp") showPrevious();
-      else return;
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
       event.preventDefault();
+      scrollBy(event.key === "ArrowDown" ? 1 : -1);
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [showNext, showPrevious]);
-
-  const swipeHandlers = useSwipeable({
-    onSwipedUp: showNext,
-    onSwipedDown: showPrevious,
-    preventScrollOnSwipe: true,
-    trackMouse: true,
-  });
-
-  const dinner = dinners[index];
-
-  if (!dinner) {
-    return failed ? (
-      <StatusMessage title="Ehdotusta ei saatu haettua" action={{ label: "Yritä uudelleen", onClick: loadMore }}>
-        Tarkista verkkoyhteys ja kokeile uudelleen.
-      </StatusMessage>
-    ) : (
-      <div className="h-[calc(100dvh-var(--nav-height))] animate-pulse bg-line" role="status" aria-label="Haetaan ehdotusta" />
-    );
-  }
+  }, [scrollBy]);
 
   return (
     <div
-      {...swipeHandlers}
-      className="flex h-[calc(100dvh-var(--nav-height))] flex-col overflow-hidden select-none md:flex-row"
+      ref={feed}
+      onScroll={handleScroll}
+      className={`h-[calc(100dvh-var(--nav-height))] snap-y snap-mandatory overflow-y-auto overscroll-contain ${isFresh ? "animate-open-circle" : ""}`}
     >
-      <div className="relative min-h-0 flex-1 overflow-hidden md:flex-[3]">
-        <DinnerImage
-          key={index}
-          dinner={dinner}
-          className={`absolute inset-0 h-full w-full ${direction === "next" ? "animate-from-below" : "animate-from-above"}`}
-        />
-        <FavoriteButton dinnerId={dinner.id} className="absolute top-4 right-4" />
-      </div>
+      <h1 className="sr-only">Ruokaehdotukset</h1>
 
-      <section className="flex flex-col px-6 pt-6 pb-5 md:flex-[2] md:justify-center md:px-10 lg:px-14">
-        <p className="text-muted">Mitä tänään syötäisiin?</p>
-        <h1 aria-live="polite" className="mt-1 text-3xl leading-tight font-bold tracking-tight break-words hyphens-auto lg:text-5xl">
-          {dinner.title}
-        </h1>
-        <p className="mt-3 text-muted">
-          {formatTimes(dinner)}
-        </p>
+      {dinners.map((dinner, position) => (
+        <section key={position} aria-label={dinner.title} className="relative h-full snap-start snap-always overflow-hidden">
+          <DinnerImage dinner={dinner} className="absolute inset-0 h-full w-full" />
+          <FavoriteButton dinnerId={dinner.id} className="absolute top-4 right-4" />
 
-        <div className="mt-6 flex gap-3">
-          <Link
-            to={`/dinner/${dinner.id}`}
-            draggable={false}
-            className="flex h-12 flex-1 items-center justify-center rounded-xl bg-brand font-semibold text-brand-ink transition-colors hover:bg-brand-hover"
-          >
-            Tehdään tämä
-          </Link>
-          <button
-            type="button"
-            onClick={showPrevious}
-            disabled={!hasPrevious}
-            aria-label="Edellinen ehdotus"
-            className="flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-surface transition-colors hover:border-accent disabled:pointer-events-none disabled:opacity-40"
-          >
-            <ArrowUp className="h-5 w-5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={showNext}
-            aria-label="Seuraava ehdotus"
-            className="flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-surface transition-colors hover:border-accent"
-          >
-            <ArrowDown className="h-5 w-5" aria-hidden />
-          </button>
-        </div>
-        <p className="mt-4 text-center text-sm text-muted md:text-left" role={failed ? "alert" : undefined}>
-          {failed ? (
-            "Seuraavaa ehdotusta ei saatu haettua. Yritä uudelleen."
-          ) : (
-            <>
-              <span className="md:hidden">Pyyhkäise ylös, niin saat uuden ehdotuksen</span>
-              <span className="hidden md:inline">Selaa ehdotuksia myös nuolinäppäimillä</span>
-            </>
-          )}
-        </p>
-      </section>
+          <div className="absolute inset-x-0 bottom-0 bg-page/90 px-6 pt-6 pb-5">
+            <div className="mx-auto max-w-3xl text-center">
+              <h2 className="text-3xl leading-tight font-bold tracking-tight break-words hyphens-auto text-accent md:text-5xl">
+                {dinner.title}
+              </h2>
+              <dl className="mt-3 flex flex-wrap justify-center gap-x-6 gap-y-1">
+                {[
+                  ["Valmistelu", formatMinutes(dinner.preparationTime)],
+                  ["Yhteensä", formatMinutes(dinner.totalTime)],
+                  ["Annoksia", dinner.serves],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex gap-1.5">
+                    <dt>{label}</dt>
+                    <dd className="font-semibold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-5 flex justify-center gap-3">
+                <Link
+                  to={`/dinner/${dinner.id}`}
+                  className="flex h-12 max-w-sm flex-1 items-center justify-center rounded-xl bg-brand font-semibold text-brand-ink transition-colors hover:bg-brand-hover"
+                >
+                  Tehdään tämä
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => scrollBy(1)}
+                  aria-label="Seuraava ehdotus"
+                  className="flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-surface transition-colors hover:border-accent"
+                >
+                  <ArrowDown className="h-5 w-5" aria-hidden />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      ))}
+
+      {failed ? (
+        <section className="flex h-full snap-start items-center">
+          <StatusMessage title="Ehdotusta ei saatu haettua" action={{ label: "Yritä uudelleen", onClick: loadMore }}>
+            Tarkista verkkoyhteys ja kokeile uudelleen.
+          </StatusMessage>
+        </section>
+      ) : (
+        dinners.length === 0 && <div className="h-full bg-brand" role="status" aria-label="Haetaan ehdotusta" />
+      )}
     </div>
   );
 };

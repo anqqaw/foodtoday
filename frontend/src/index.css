@@ -49,14 +49,12 @@
 }
 
 @theme {
-  --animate-from-below: from-below 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-from-above: from-above 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-open-circle: open-circle 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 
-  @keyframes from-below {
-    from { opacity: 0; transform: translateY(2.5rem); }
-  }
-  @keyframes from-above {
-    from { opacity: 0; transform: translateY(-2.5rem); }
+  /* Grows out of the FoodToday circle on the home page */
+  @keyframes open-circle {
+    from { clip-path: circle(min(7.5rem, 30vw, 22.5dvh)); }
+    to { clip-path: circle(100%); }
   }
 }
 
